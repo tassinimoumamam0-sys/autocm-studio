@@ -284,7 +284,7 @@ export function SettingsClient({ agent }: SettingsClientProps) {
               <div>
                 <h2 className="section-title">Ligne éditoriale</h2>
                 <p className="mt-1 text-xs leading-relaxed text-muted">
-                  Gemini 2.5 Flash utilise cette thématique pour choisir les sujets et rédiger chaque vidéo.
+                  L'IA Gemini utilise cette thématique pour choisir les sujets et rédiger chaque vidéo.
                 </p>
               </div>
             </div>

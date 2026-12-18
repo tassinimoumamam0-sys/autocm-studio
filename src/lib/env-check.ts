@@ -74,7 +74,7 @@ export function getEnvReport(): EnvCheckItem[] {
       group: "ia",
       configured: Boolean(geminiKey),
       valid: Boolean(geminiKey),
-      hint: "Clé gratuite Google AI Studio pour gemini-2.5-flash.",
+      hint: "Clé gratuite Google AI Studio pour Gemini (gemini-3.5-flash-lite, repli gemini-3.1-flash-lite).",
     },
     {
       key: "PIXABAY_API_KEY",

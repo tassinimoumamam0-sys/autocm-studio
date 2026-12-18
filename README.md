@@ -2,7 +2,7 @@
 
 **AutoCM** est un SaaS qui crée et publie automatiquement des vidéos YouTube de bout en bout, sans aucune machine locale :
 
-1. **Gemini 2.5 Flash** rédige le titre, la description, les tags, le script de voix off et les requêtes de clips.
+1. **Gemini 3.5 Flash-Lite** (repli 3.1 Flash-Lite) rédige le titre, la description, les tags, le script de voix off et les requêtes de clips.
 2. **GitHub Actions** télécharge des clips libres de droits sur **Pixabay**, génère la voix off (**edge-tts**, repli **gTTS**), incruste les sous-titres et monte une vidéo **MP4 H.264 + AAC** avec **FFmpeg**.
 3. Le workflow obtient un **access token YouTube frais** auprès d'AutoCM puis publie la vidéo via **YouTube Data API v3**.
 4. **Turso** (libSQL) stocke comptes, agents, tâches, journaux d'activité et **tokens YouTube chiffrés en AES-256-GCM**.
@@ -43,7 +43,7 @@ L'interface est en français, responsive, thème clair/sombre, avec quatre espac
 ┌──────────────────────────── Vercel (Next.js App Router) ────────────────────────────┐
 │  UI (dashboard, file, comptes, réglages)                                             │
 │  POST /api/generate ──► vérifie agent actif + YouTube connecté + quota du jour      │
-│                          ──► Gemini 2.5 Flash (JSON strict)                          │
+│                          ──► Gemini 3.5 Flash-Lite (JSON strict)                     │
 │                          ──► tâche Turso « awaiting_approval » (mode validation)     │
 │                              ou « queued » + workflow_dispatch GitHub (mode auto)    │
 │  GET/POST /api/cron ──► traite tous les agents actifs (1 génération max / compte)    │
@@ -166,7 +166,7 @@ openssl rand -hex 32      # → CRON_SECRET (protège /api/cron et /api/automati
 
 1. Ouvrez [Google AI Studio → API keys](https://aistudio.google.com/apikey).
 2. Créez une clé API et copiez-la dans `GEMINI_API_KEY`.
-3. Le modèle utilisé est `gemini-2.5-flash`, avec sortie JSON structurée (`responseSchema`) et désactivation du « thinking » pour des réponses rapides et complètes.
+3. Le modèle principal est `gemini-3.5-flash-lite` (recommandé par Google depuis le retrait de `gemini-2.5-flash` pour les nouvelles clés), avec repli automatique sur `gemini-3.1-flash-lite` en cas de surcharge (429/5xx) ou d'indisponibilité. Sortie JSON structurée (`responseSchema`), 2 tentatives par modèle, budget total 80 s.
 
 ### 4. Clé Pixabay (gratuite)
 
@@ -280,7 +280,7 @@ Rappels :
 | `AUTH_SECRET` | Oui | Vercel | Signature HMAC des sessions + clé HKDF pour chiffrer les tokens YouTube (AES-256-GCM). ≥ 32 caractères. |
 | `TURSO_DATABASE_URL` | Oui | Vercel | `libsql://…` en production ; `file:local.db` en local. |
 | `TURSO_AUTH_TOKEN` | Oui (prod) | Vercel | Jeton Turso ; inutile avec `file:`. |
-| `GEMINI_API_KEY` | Oui | Vercel | Génération du contenu via `gemini-2.5-flash`. |
+| `GEMINI_API_KEY` | Oui | Vercel | Génération du contenu via `gemini-3.5-flash-lite` (repli `gemini-3.1-flash-lite`). |
 | `PIXABAY_API_KEY` | Oui | Vercel + secret GitHub Actions | Recherche des clips vidéo. |
 | `CRON_SECRET` | Oui | Vercel + secret GitHub Actions + en-tête cron-job.org | Protège `/api/cron`, `/api/automation/youtube*`. |
 | `GITHUB_OWNER` | Oui | Vercel | Propriétaire du dépôt hébergeant le workflow. |
@@ -440,7 +440,7 @@ autocm/
 │  ├─ components/                       # UI (coque, tableau de bord, file, comptes, réglages, notices…)
 │  └─ lib/
 │     ├─ automation.ts                  # Cœur du flux (génération, approbation, cron, callbacks)
-│     ├─ gemini.ts                      # Appel Gemini 2.5 Flash + validation du JSON
+│     ├─ gemini.ts                      # Appel Gemini 3.5 Flash-Lite (repli 3.1) + validation du JSON
 │     ├─ github.ts                      # workflow_dispatch
 │     ├─ youtube.ts                     # OAuth, chiffrement, rafraîchissement, révocation
 │     ├─ agents.ts, jobs.ts, activity.ts, schema.ts, db.ts, crypto.ts, auth.ts

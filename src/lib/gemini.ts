@@ -11,8 +11,13 @@ export interface GeneratedVideoContent {
   pixabaySearchQueries: string[];
 }
 
-const GEMINI_MODEL = "gemini-2.5-flash";
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+// Gemini 2.5 Flash n'est plus accessible aux nouvelles clés (déc. 2026).
+// On essaie le modèle recommandé par Google, puis un modèle stable de repli.
+const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] as const;
+const GEMINI_ENDPOINT = (model: string) =>
+  `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+const GEMINI_ATTEMPT_TIMEOUT_MS = 30_000;
+const GEMINI_TOTAL_BUDGET_MS = 80_000;
 
 const RESPONSE_SCHEMA = {
   type: "OBJECT",
@@ -170,7 +175,7 @@ function normalizeContent(raw: unknown): GeneratedVideoContent {
 }
 
 /**
- * Appelle Gemini 2.5 Flash et renvoie un contenu strictement normalisé.
+ * Appelle Gemini (gemini-3.5-flash-lite, repli gemini-3.1-flash-lite) et renvoie un contenu strictement normalisé.
  * La clé est envoyée dans l'en-tête x-goog-api-key (jamais dans l'URL).
  */
 export async function generateVideoContent(params: {
@@ -206,24 +211,43 @@ export async function generateVideoContent(params: {
       maxOutputTokens: 8192,
       responseMimeType: "application/json",
       responseSchema: RESPONSE_SCHEMA,
-      // Désactive le "thinking" de Gemini 2.5 Flash : sortie JSON complète, plus rapide et prévisible.
-      thinkingConfig: { thinkingBudget: 0 },
     },
   };
 
+  const startedAt = Date.now();
   let lastError: unknown = null;
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
-    try {
-      const response = await fetch(GEMINI_ENDPOINT, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(75_000),
-        cache: "no-store",
-      });
+
+  modelLoop: for (const model of GEMINI_MODELS) {
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      const remaining = GEMINI_TOTAL_BUDGET_MS - (Date.now() - startedAt);
+      if (remaining < 5_000) {
+        lastError ??= new AppError("Délai de génération Gemini dépassé.", {
+          status: 502,
+          code: "GEMINI_ERROR",
+        });
+        break modelLoop;
+      }
+
+      let response: Response;
+      try {
+        response = await fetch(GEMINI_ENDPOINT(model), {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(Math.min(GEMINI_ATTEMPT_TIMEOUT_MS, remaining)),
+          cache: "no-store",
+        });
+      } catch (error) {
+        lastError = error;
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 1_200));
+          continue;
+        }
+        break; // modèle injoignable → modèle de repli
+      }
 
       if (!response.ok) {
         let detail = `HTTP ${response.status}`;
@@ -233,45 +257,57 @@ export async function generateVideoContent(params: {
         } catch {
           // ignore
         }
-        const retryable = response.status === 429 || response.status >= 500;
-        lastError = new AppError(`Gemini API a échoué : ${detail}`, { status: 502, code: "GEMINI_ERROR" });
-        if (retryable && attempt < 2) {
-          await new Promise((resolve) => setTimeout(resolve, 1500));
+        const httpError = new AppError(`Gemini API a échoué : ${detail}`, {
+          status: 502,
+          code: "GEMINI_ERROR",
+        });
+        lastError = httpError;
+        if (response.status === 404) break; // modèle retiré → modèle de repli
+        if (response.status === 429 || response.status >= 500) {
+          if (attempt < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 1_500));
+            continue;
+          }
+          break; // modèle surchargé → modèle de repli
+        }
+        throw httpError; // clé invalide, requête invalide, etc.
+      }
+
+      try {
+        const payload = (await response.json()) as {
+          candidates?: Array<{
+            content?: { parts?: Array<{ text?: string }> };
+            finishReason?: string;
+          }>;
+          promptFeedback?: { blockReason?: string };
+        };
+
+        if (payload.promptFeedback?.blockReason) {
+          throw new AppError(
+            `Gemini a bloqué la génération (raison : ${payload.promptFeedback.blockReason}). Reformulez la thématique.`,
+            { status: 502, code: "GEMINI_BLOCKED" },
+          );
+        }
+        const candidate = payload.candidates?.[0];
+        const text = candidate?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
+        if (!text.trim()) {
+          throw new AppError(
+            `Gemini n'a renvoyé aucun contenu${candidate?.finishReason ? ` (finishReason : ${candidate.finishReason})` : ""}.`,
+            { status: 502, code: "GEMINI_EMPTY_RESPONSE", details: { model } },
+          );
+        }
+        const parsed = extractJson(text);
+        return normalizeContent(parsed);
+      } catch (error) {
+        // Un blocage de sécurité n'est pas réessayable.
+        if (error instanceof AppError && error.code === "GEMINI_BLOCKED") throw error;
+        lastError = error;
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 1_200));
           continue;
         }
-        throw lastError;
+        break; // réponse inexploitable → modèle de repli
       }
-
-      const payload = (await response.json()) as {
-        candidates?: Array<{
-          content?: { parts?: Array<{ text?: string }> };
-          finishReason?: string;
-        }>;
-        promptFeedback?: { blockReason?: string };
-      };
-
-      if (payload.promptFeedback?.blockReason) {
-        throw new AppError(
-          `Gemini a bloqué la génération (raison : ${payload.promptFeedback.blockReason}). Reformulez la thématique.`,
-          { status: 502, code: "GEMINI_BLOCKED" },
-        );
-      }
-      const candidate = payload.candidates?.[0];
-      const text = candidate?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
-      if (!text.trim()) {
-        throw new AppError(
-          `Gemini n'a renvoyé aucun contenu${candidate?.finishReason ? ` (finishReason : ${candidate.finishReason})` : ""}.`,
-          { status: 502, code: "GEMINI_EMPTY_RESPONSE" },
-        );
-      }
-      const parsed = extractJson(text);
-      return normalizeContent(parsed);
-    } catch (error) {
-      // Un blocage de sécurité n'est pas réessayable ; les erreurs réseau/JSON/format le sont une fois.
-      if (error instanceof AppError && error.code === "GEMINI_BLOCKED") throw error;
-      lastError = error;
-      if (attempt >= 2) break;
-      await new Promise((resolve) => setTimeout(resolve, 1200));
     }
   }
 

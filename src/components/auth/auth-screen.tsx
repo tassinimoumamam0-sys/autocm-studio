@@ -55,7 +55,7 @@ export function AuthScreen({ mode, nextPath = "/", configIssue = false }: AuthSc
 
             <div className="mt-8 grid gap-3 sm:grid-cols-3">
               {[
-                { title: "Scripts IA", text: "Gemini 2.5 Flash rédige titre, description, tags et texte de voix off." },
+                { title: "Scripts IA", text: "Gemini rédige titre, description, tags et texte de voix off." },
                 { title: "Rendu cloud", text: "Clips Pixabay libres de droits assemblés en MP4 H.264 / AAC." },
                 { title: "Zéro serveur", text: "Tout tourne sur Vercel, Turso et GitHub Actions, gratuitement." },
               ].map((item) => (
