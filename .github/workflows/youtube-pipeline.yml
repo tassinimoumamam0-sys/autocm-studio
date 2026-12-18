@@ -1,0 +1,51 @@
+name: AutoCM — YouTube Pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      jobId:
+        description: "Identifiant de la tâche AutoCM à rendre et publier"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  # Une seule exécution à la fois par tâche (évite les doublons), sans bloquer les autres tâches.
+  group: autocm-pipeline-${{ inputs.jobId }}
+  cancel-in-progress: false
+
+jobs:
+  render-and-publish:
+    name: Rendu vidéo et publication YouTube
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+
+      - name: Installer FFmpeg et les polices de sous-titres
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
+          ffmpeg -version | head -n 1
+
+      - name: Installer les dépendances Python
+        run: python -m pip install --disable-pip-version-check -r scripts/requirements.txt
+
+      - name: Générer la voix off, assembler la vidéo et publier sur YouTube
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          JOB_ID: ${{ inputs.jobId }}
+          GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python scripts/youtube_pipeline.py
