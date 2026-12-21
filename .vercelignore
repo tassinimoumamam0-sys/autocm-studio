@@ -1,0 +1,12 @@
+# Fichiers locaux à ne jamais envoyer dans un déploiement Vercel
+.env
+.env.*
+local.db
+local.db-*
+*.db
+*.db-shm
+*.db-wal
+.vercel
+.git
+node_modules
+.next

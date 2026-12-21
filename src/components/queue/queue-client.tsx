@@ -187,7 +187,7 @@ export function QueueClient({ jobs, agent, quota, plannedSlots }: QueueClientPro
             Créneaux planifiés
           </h2>
           <p className="text-xs text-muted">
-            Heure du Bénin (UTC+1) · déclenchés par cron-job.org sur <code className="font-mono">/api/cron</code>
+            Heure du Bénin (UTC+1) · planificateur Vercel quotidien sur <code className="font-mono">/api/cron</code>
           </p>
         </div>
         {plannedSlots.length === 0 ? (

@@ -491,9 +491,10 @@ export function SettingsClient({ agent }: SettingsClientProps) {
                   <Plus className="h-3.5 w-3.5" /> Ajouter un créneau ({form.preferredTimes.length}/6)
                 </button>
                 <p className="hint">
-                  Ces heures servent de référence pour configurer cron-job.org. Chaque appel à{" "}
-                  <code className="font-mono text-[10px]">/api/cron</code> crée une vidéo si l&apos;agent est actif, la
-                  chaîne connectée et le quota disponible.
+                  Le planificateur intégré (Vercel Cron) appelle{" "}
+                  <code className="font-mono text-[10px]">/api/cron</code> chaque jour à 09:00 (heure du Bénin). Ces
+                  heures restent une référence pour un cron externe éventuel (cron-job.org). Chaque appel crée une vidéo
+                  si l&apos;agent est actif, la chaîne connectée et le quota disponible.
                 </p>
               </div>
             </div>
@@ -647,7 +648,9 @@ export function SettingsClient({ agent }: SettingsClientProps) {
                 Africa/Porto-Novo (UTC+1, sans changement d&apos;heure).
               </li>
               <li>
-                <span className="font-medium text-foreground">Planificateur :</span> configurez cron-job.org pour appeler{" "}
+                <span className="font-medium text-foreground">Planificateur :</span> le cron Vercel intégré appelle{" "}
+                <code className="break-all font-mono text-[10px]">GET /api/cron</code> chaque jour à 08:00 UTC (09:00 heure
+                du Bénin). Pour des horaires personnalisés, cron-job.org peut appeler{" "}
                 <code className="break-all font-mono text-[10px]">POST /api/cron</code> avec l&apos;en-tête{" "}
                 <code className="font-mono text-[10px]">Authorization: Bearer CRON_SECRET</code>.
               </li>

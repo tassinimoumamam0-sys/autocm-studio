@@ -6,7 +6,7 @@
 2. **GitHub Actions** télécharge des clips libres de droits sur **Pixabay**, génère la voix off (**edge-tts**, repli **gTTS**), incruste les sous-titres et monte une vidéo **MP4 H.264 + AAC** avec **FFmpeg**.
 3. Le workflow obtient un **access token YouTube frais** auprès d'AutoCM puis publie la vidéo via **YouTube Data API v3**.
 4. **Turso** (libSQL) stocke comptes, agents, tâches, journaux d'activité et **tokens YouTube chiffrés en AES-256-GCM**.
-5. **cron-job.org** (ou tout cron externe) appelle `GET`/`POST /api/cron` aux heures choisies pour lancer les générations.
+5. **cron Vercel intégré** (quotidien à 09:00 heure du Bénin) ou un cron externe comme **cron-job.org** appelle `GET`/`POST /api/cron` pour lancer les générations.
 
 L'interface est en français, responsive, thème clair/sombre, avec quatre espaces : **Tableau de bord**, **Calendrier & file d'attente**, **Mes comptes** et **Réglages de l'agent**.
 
@@ -25,7 +25,7 @@ L'interface est en français, responsive, thème clair/sombre, avec quatre espac
   - [5. Google Cloud : OAuth et YouTube Data API v3](#5-google-cloud--oauth-et-youtube-data-api-v3)
   - [6. Dépôt GitHub, workflow et secrets Actions](#6-dépôt-github-workflow-et-secrets-actions)
   - [7. Déploiement Vercel](#7-déploiement-vercel)
-  - [8. Planification avec cron-job.org](#8-planification-avec-cron-joborg)
+  - [8. Planification](#8-planification)
 - [Variables d'environnement](#variables-denvironnement)
 - [Fonctionnement détaillé](#fonctionnement-détaillé)
 - [Routes API](#routes-api)
@@ -86,7 +86,7 @@ Chemins alternatifs : `failed` (relançable avec **Relancer le rendu**) ou `reje
 
 ### File d'attente et créneaux
 
-- Les « créneaux planifiés » affichés sont calculés à partir des **heures préférées** de l'agent (de 1 à 6, au format `HH:MM`, heure du Bénin). Il n'existe pas de statut `scheduled` en base : c'est cron-job.org qui appelle `/api/cron` à ces heures-là.
+- Les « créneaux planifiés » affichés sont calculés à partir des **heures préférées** de l'agent (de 1 à 6, au format `HH:MM`, heure du Bénin). Il n'existe pas de statut `scheduled` en base : c'est le cron Vercel (ou cron-job.org) qui appelle `/api/cron`.
 - **Un appel `/api/cron` traite tous les agents actifs** et crée au maximum **une vidéo par compte**. Les comptes en pause, sans YouTube, nécessitant une reconnexion ou ayant atteint leur quota sont retournés en `skipped`. Si tous les essais échouent réellement, la route répond **502** (pratique pour recevoir une alerte cron-job.org) ; sinon **200** avec le résumé JSON (`totalTargets`, `generated`, `awaitingApproval`, `skipped`, `failed`, `results`).
 - Paramètre optionnel : `?userId=<id>` (ou `{"userId":"<id>"}` en POST JSON) pour cibler un seul compte.
 
@@ -246,9 +246,11 @@ Le workflow peut être testé à la main : onglet **Actions** → *AutoCM — Yo
 
 > Les routes `/api/generate` et `/api/cron` déclarent `maxDuration = 120` secondes. Sur Vercel Hobby, activez **Fluid Compute** (par défaut sur les nouveaux projets) pour disposer de cette durée.
 
-### 8. Planification avec cron-job.org
+### 8. Planification
 
-AutoCM ne dépend d'aucun cron interne : vous créez autant de jobs cron que d'heures préférées (par exemple 09:00 et 18:00).
+AutoCM est livré avec un **cron Vercel intégré** (`vercel.json`) qui appelle `GET /api/cron` **une fois par jour à 08:00 UTC**, soit **09:00 heure du Bénin**. Vercel ajoute automatiquement l'en-tête `Authorization: Bearer <CRON_SECRET>` dès que la variable `CRON_SECRET` existe dans le projet.
+
+Pour des horaires personnalisés ou plusieurs passages par jour (plan Vercel Pro), vous pouvez ajouter des jobs sur [cron-job.org](https://cron-job.org) :
 
 1. Créez un compte gratuit sur [cron-job.org](https://cron-job.org) → **Create cronjob**.
 2. **URL** : `https://<votre-domaine-vercel>/api/cron`

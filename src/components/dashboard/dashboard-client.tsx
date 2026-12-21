@@ -377,7 +377,7 @@ export function DashboardClient({
                 <p className="mt-3 text-sm font-semibold text-foreground">Aucune vidéo aujourd&apos;hui</p>
                 <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted">
                   {connected && isActive
-                    ? "Cliquez sur « Générer maintenant » ou laissez le planificateur cron-job.org lancer la prochaine vidéo."
+                    ? "Cliquez sur « Générer maintenant » ou laissez le planificateur quotidien lancer la prochaine vidéo."
                     : "Connectez votre chaîne et activez l'agent pour lancer votre première publication."}
                 </p>
               </div>
@@ -529,7 +529,7 @@ export function DashboardClient({
                 Prochains créneaux
               </h2>
               <p className="mt-0.5 text-xs text-muted">
-                Horaires préférés (heure du Bénin) appelés par cron-job.org.
+                Horaires préférés (heure du Bénin) · le planificateur intégré déclenche la génération quotidienne.
               </p>
             </div>
             <div className="p-5">
